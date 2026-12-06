@@ -1,0 +1,11 @@
+﻿.listing-reviews{padding:28px 0;border-top:1px solid var(--line)}
+.listing-reviews h2{font-size:30px;margin:0 0 8px}
+.listing-reviews-intro,.listing-reviews-empty{font-size:13px;margin:0 0 18px}
+.listing-reviews-summary{display:flex;align-items:center;gap:8px;color:#4d754d;font-size:13px}
+.listing-reviews-summary span{color:#6c7b72}
+.listing-review{padding:18px 0;border-top:1px solid var(--line)}
+.listing-review-meta{display:flex;justify-content:space-between;gap:12px;color:#87968a;font-size:12px}
+.listing-review-meta a,.listing-review-meta span{color:#254a36;font-weight:700}
+.listing-review-meta a:hover{text-decoration:underline}
+.listing-review-rating{display:flex;gap:3px;color:#a57b32;margin:9px 0}
+.listing-review-comment{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}

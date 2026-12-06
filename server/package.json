@@ -1,0 +1,29 @@
+{
+  "name": "sharespace-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test test/review-edge.test.js test/auth.test.js test/wanted-chat.test.js test/item-reviews.test.js test/sorting.test.js test/overdue-policy.test.js && node test/integration.js && node scripts/test-secondary.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "multer": "^2.0.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  }
+}

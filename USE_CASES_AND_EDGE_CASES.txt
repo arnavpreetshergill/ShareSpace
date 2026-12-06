@@ -1,0 +1,314 @@
+SHARESPACE - USE CASES AND EDGE CASES
+===================================
+
+This guide describes the current application behavior and known limitations.
+A member can act as both lender and borrower. It is not an exhaustive test report.
+
+
+This section describes the current implementation, including cases that are not fully
+handled. It is a guide to expected behavior, not a claim that every possible combination has
+been tested. See the in-app FAQ for a shorter member-facing explanation.
+
+
+ACCOUNTS, SESSIONS AND PROFILES
+-------------------------------
+
+Join or sign in:
+  A member registers with a name, email, password, community and locality. The same account
+  can lend and borrow. The password is hashed; the email is normalized and must be unique.
+
+Invalid credentials or duplicate email:
+  The server rejects invalid registration fields, passwords outside 8-128 characters,
+  duplicate emails and invalid login credentials. Authentication endpoints have a request
+  limit.
+
+Refresh, expiry or network interruption:
+  A signed-in session is stored in browser local storage and restored on refresh. Tokens
+  expire after seven days. A 401 response during session restoration clears an invalid
+  session; a temporary connection or server error offers a retry instead. Logging out
+  removes the local token.
+
+Different people on one machine:
+  Tabs on the same origin share local storage and therefore the same session. Use separate
+  browser profiles or the documented development ports for separate logins.
+
+Update profile or view someone else:
+  Members can change their name, community and locality. Public profile responses exclude
+  email and password. Profile-image upload is not available in the interface.
+
+Forgotten password, verification or account removal:
+  There is currently no password-reset, email-verification or account-deletion workflow.
+
+
+LISTING, IMAGES AND DISCOVERY
+-----------------------------
+
+Share an item:
+  An authenticated member supplies a title, description, category, condition, community,
+  locality and borrowing duration. Replacement cost, pickup instructions, approximate
+  coordinates and photos are optional. The duration must be a whole number from 1 to 365
+  days.
+
+Edit or delete:
+  Only the owner can modify a listing. Deletion requires confirmation and is blocked while
+  an active reservation or loan exists. Deletion is soft: the listing is hidden and
+  historical records and stored images are retained. Pending requests on a removed listing
+  can be cancelled by the borrower or declined by the owner, but not approved.
+
+Upload invalid, excessive or missing images:
+  Listings may have no images or up to five JPEG, PNG or WebP files, each at most 5 MB. The
+  server checks the declared type and file signature and uses unique names. It attempts to
+  remove newly saved files after a failed listing write; the interface shows previews and a
+  fallback for missing images.
+
+Make an item unavailable:
+  The owner can set manual availability. An active reservation or loan takes precedence in
+  the displayed status; once it ends, the manual setting still applies.
+
+Search and combine filters:
+  Title and description keywords can be combined with category, community, locality,
+  condition and availability filters. Signed-in discovery initially uses the member's
+  community; it can be changed or cleared. The app provides sorting, pagination and empty
+  states. Category and community filters are exact matches; locality is a partial match.
+
+Search without GPS:
+  Location permission is optional. If denied or unavailable, community and locality search
+  still work. No distance is shown without coordinates.
+
+Search with GPS:
+  The user must opt in. A radius search uses approximate listing coordinates; listings
+  without coordinates do not appear in that proximity query. Stored coordinates are rounded,
+  and public listing detail and discovery responses omit them. The app has no interactive
+  map.
+
+Public location privacy:
+  Community and locality are visible, and the owner or approved borrower can see detailed
+  pickup instructions. Users enter their own text, so they should avoid putting exact
+  addresses or room numbers in public descriptions or locality fields.
+
+
+ORDINARY BORROWING AND RESERVATION LIFECYCLE
+--------------------------------------------
+
+Request an available item:
+  The borrower chooses a future pickup date and time and may add a message. The server
+  derives the return deadline from the selected pickup instant plus the owner's listed
+  duration, using exact 24-hour days. The dates are stored in UTC and displayed in the
+  user's local time. The request starts pending and does not itself reserve the item.
+
+Invalid date, own item or duplicate request:
+  The server rejects invalid or past pickup times, a client-supplied return date,
+  self-borrowing and duplicate pending requests by the same borrower for the same item.
+  Existing older requests without a pickup date retain their previously stored deadlines.
+
+Multiple people request the item:
+  Different users may have pending requests while it is available. An owner can approve only
+  one active reservation for an item, enforced by a database unique index. A competing
+  approval returns a conflict. Other requests remain pending and cannot be approved while
+  the item is reserved. The borrower can cancel, and the API permits the owner to reject;
+  the dashboard disables the incoming actions while reserved.
+
+Different future periods:
+  The app permits only one active reservation or loan per item, even when proposed periods
+  would not overlap. It is not a calendar system for multiple future bookings.
+
+Owner approves or declines:
+  Only the owner can approve or reject a pending request. On approval the item becomes
+  reserved immediately. The owner can supply an optional rejection reason. Repeated or
+  invalid transitions return an error rather than silently moving the request.
+
+Pickup time or duration changes before approval:
+  A request with a pickup time that has already passed, or whose listed duration changed
+  before approval, cannot be approved. The borrower should cancel it and submit a new
+  request with the current terms.
+
+Pickup happens early, late or not at all:
+  The owner cannot confirm a new scheduled pickup before its selected time or after its
+  return deadline. Pickup later than the selected time does not extend the fixed deadline.
+  If the return deadline passes before pickup, the borrower can cancel and request again
+  with a future pickup time.
+
+Cancel, return or repeat an action:
+  The borrower can cancel a pending or approved request before pickup and can mark a
+  borrowed item ready for return. Only the owner confirms actual return; this records the
+  return time and releases the active reservation. Return-ready alone does not complete the
+  loan.
+
+Pending requests after return:
+  Once a loan is returned or an approval cancelled, its active reservation is released.
+  Previously pending requests are not automatically approved; the owner must consider them
+  again, and outdated pickup times or changed durations still prevent approval.
+
+Existing longer-term availability:
+  An owner-set unavailable status remains in effect after return. A borrower cannot delete
+  another member's listing or change a request's status through an arbitrary API update.
+
+
+WANTED POSTS AND OFFERS
+-----------------------
+
+Ask for a resource:
+  An authenticated member creates a post with a future needed date, description, community,
+  locality and expected duration. The creator can mark an open post fulfilled or closed. The
+  wanted-post duration describes the need; an accepted listing's owner-set borrowing
+  duration determines the loan's return deadline.
+
+Respond with an item:
+  A member can offer their own currently available listing to another member's open post.
+  Reserved, borrowed, manually unavailable or removed items are rejected; the same listing
+  cannot be offered twice on that post. Offering alone does not reserve the item. The
+  duplicate check is not a database uniqueness constraint, so simultaneous offer submissions
+  can race.
+
+An offer becomes stale:
+  Another loan or a change to availability can make an existing offer unavailable.
+  Acceptance rechecks the listing and fails if it is no longer available; an offer is not a
+  guarantee of a later reservation.
+
+Accept an offer:
+  The post creator chooses a future pickup time. Acceptance immediately creates an approved
+  reservation and marks the post fulfilled. The owner later confirms pickup and return.
+  Atlas uses a transaction for the reservation and post update; standalone MongoDB uses
+  compensating updates for handled failures.
+
+Competing acceptances:
+  The database's single-active-reservation constraint prevents two active loans for the same
+  item, including simultaneous acceptances. A post cannot successfully fulfill two competing
+  offers.
+
+Cancel an accepted offer:
+  Cancelling before pickup releases the reservation, but the wanted post currently remains
+  fulfilled. If the item is still needed, the requester must create another post.
+
+Discuss a post:
+  Other members can message the requester. The requester can also start a conversation with
+  someone who offered an item. Existing item conversations remain separate.
+
+
+DEADLINES, ALERTS AND OVERDUE RESTRICTIONS
+------------------------------------------
+
+Return deadline approaching:
+  While signed in, both lender and borrower see dismissible on-screen alerts for approved or
+  borrowed items due within 72 hours. An approved reservation is identified as not yet
+  picked up. Alerts link to the dashboard and use the user's local time.
+
+A borrowed item is overdue:
+  Once a borrowed item's return deadline passes, the app calculates overdue status from the
+  stored date and current time; no scheduled job is needed. Both parties see overdue
+  information while using the app. An approved reservation past its deadline is not treated
+  as a borrowed overdue loan.
+
+Borrower is at least 72 hours late:
+  If any borrowed item remains unreturned at least 72 hours after its deadline, the borrower
+  cannot create a new borrow request or wanted post, or accept a wanted offer. Owners cannot
+  approve that borrower's pending requests or confirm another pickup while the restriction
+  applies.
+
+Borrower marks an item ready:
+  Marking ready does not remove the restriction. The owner must confirm return; the
+  restriction clears only when no other borrowed item remains at least 72 hours overdue. The
+  user can still message and coordinate returns.
+
+Dismissed alerts or offline user:
+  Alerts refresh while the app is open and signed in. Dismissal is temporary and a later
+  overdue stage or a page reload may show an alert again. The app does not send background
+  email, SMS or push reminders, and an offline or closed browser cannot display the popup.
+
+
+REVIEWS, RELIABILITY AND IMPACT
+-------------------------------
+
+Review after return:
+  Each participant in a returned loan may rate the other once, from one to five stars, with
+  optional text. The API rejects reviews before owner-confirmed return, self-reviews,
+  nonparticipants and duplicate reviews.
+
+Review notification fails:
+  A saved review still returns success if its notification cannot be saved. The dashboard
+  may still show a review button for a previously reviewed loan; another submission is
+  rejected as a duplicate.
+
+View a listing's reviews:
+  A listing page shows borrower reviews of its lender for completed loans of that specific
+  item, with an average, count, pagination, and loading, empty and error states. These are
+  ratings of the lending experience, not separate item-quality ratings. Public
+  listing-review results expose the reviewer's name and ID, not email.
+
+New or established member:
+  Profile statistics use confirmed returned transactions and reviews. A member without
+  completed loan history is presented as a new member; the on-time percentage is not
+  calculated when there are no completed borrowings. A returned item is on time when the
+  confirmed return time is at or before the deadline.
+
+Community impact:
+  Counts are derived from stored records. Estimated purchase costs avoided sum the current
+  optional replacement costs of items associated with completed loans; missing costs
+  contribute zero. This is an estimate, not measured savings, and may change if a listing's
+  cost is edited. Active loan counts include approved reservations and borrowed items.
+
+
+MESSAGING, NOTIFICATIONS AND FAILURES
+-------------------------------------
+
+Chat about an item or wanted post:
+  A conversation belongs to a resource or wanted post and a pair of participants. Messages
+  are persisted in MongoDB; participants can view history and unread indicators. Other users
+  cannot read or send messages to that conversation. Self-chat is rejected.
+
+Delivery timing and history:
+  The browser polls selected messages roughly every four seconds and the inbox roughly every
+  ten seconds. The backend has authenticated Socket.IO support, but the browser currently
+  uses REST polling. The message API returns the newest 500 messages in chronological order.
+
+Notification failure after a write:
+  Some operations save a message or offer before saving its notification. If the later
+  notification write fails, the response can report an error even though the first record
+  exists; manually resending a message can create a duplicate. Check the conversation or
+  post before retrying. Notifications are not a guaranteed delivery channel.
+
+Backend or network interruption:
+  Read-only GET requests retry certain temporary network and 502/503/504 failures within the
+  client's overall timeout. Writes are not automatically retried. A 502 from the development
+  frontend usually means its proxy cannot reach the API on port 5000; check the backend
+  terminal and health endpoint.
+
+Database or DNS unavailable:
+  The backend reports a startup connection error and does not switch to an in-memory
+  database. Check the Atlas connection, database user, network access and DNS. Optional
+  MONGO_DNS_SERVERS affects only the backend process.
+
+Gemini unavailable or invalid output:
+  The assistant is available to signed-in members. If the key is absent, the provider times
+  out, rejects the request, or returns invalid structured output, it uses labeled
+  keyword-based smart search. Recommendations come from actual available listings; results
+  are limited to 30 and are not a guarantee of relevance or availability at a later time.
+  The user query is sent to Gemini when enabled, but the key remains server-side.
+
+Location data is unavailable:
+  Traditional manual search still works. Assistant distances are calculated only if the user
+  chooses location and a listing has coordinates; missing distances are identified as
+  unavailable.
+
+
+RELIABILITY AND OPERATIONAL BOUNDARIES
+--------------------------------------
+
+* Local image files need persistent storage and backups separately from MongoDB. A
+multi-instance deployment needs shared or external image storage.
+
+* The database enforces one active reservation, but an offer can become stale before
+acceptance. A standalone MongoDB process crash during the multi-document wanted-offer
+operation can leave inconsistent state; Atlas uses a transaction for that operation.
+
+* A crash during the listing soft-delete check can leave a listing hidden and need repair.
+Listing search currently loads matching records before some filtering and pagination, so it
+needs further work for scale.
+
+* Some notifications and message writes are separate operations. Check saved state after an
+error instead of assuming the action failed.
+
+* JWTs are stored in browser local storage. The app does not include a complete production
+security, backup, moderation, or recovery system; review deployment requirements before
+making it publicly available.
+

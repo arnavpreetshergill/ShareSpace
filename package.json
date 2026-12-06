@@ -1,0 +1,14 @@
+{
+  "name": "sharespace",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c green,blue \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "dev:multi": "concurrently -k -n server,user1,user2 -c green,blue,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev -- --port 5173 --strictPort --bypass-lock --mode multi-user-1\" \"npm --prefix client run dev -- --port 5174 --strictPort --bypass-lock --mode multi-user-2\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

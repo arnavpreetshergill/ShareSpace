@@ -1,0 +1,8 @@
+const path=require('path');require('dotenv').config({path:path.resolve(__dirname,'..','.env')});
+const express=require('express');const cors=require('cors');const mongoose=require('mongoose');const http=require('http');const {errorHandler}=require('./middleware/errors');
+const app=express();app.disable('x-powered-by');app.use(cors({origin:process.env.CLIENT_ORIGIN||'http://localhost:5173'}));app.use(express.json({limit:'128kb'}));app.use('/uploads',express.static(path.join(__dirname,'uploads'),{fallthrough:false}));
+app.get('/api/health',(req,res)=>res.json({data:{status:mongoose.connection.readyState===1?'ok':'unavailable',database:mongoose.connection.readyState===1?'connected':'disconnected'}}));
+app.use('/api/auth',require('./routes/auth'));app.use('/api/items',require('./routes/items'));app.use('/api',require('./secondary/item-reviews'));app.use('/api/requests',require('./routes/requests'));app.use('/api',require('./secondary'));
+app.use('/api',(req,res)=>res.status(404).json({message:'Endpoint not found.'}));app.use(errorHandler);
+async function start(){if(!process.env.MONGO_URI||!process.env.JWT_SECRET){console.error('Set MONGO_URI and JWT_SECRET in the root .env file.');process.exit(1);}try{require('./config/mongo-dns')();await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:10000});await Promise.all(Object.values(mongoose.models).map(m=>m.init()));const server=http.createServer(app);app.set('io',require('./secondary/socket')(server));server.listen(Number(process.env.PORT)||5000,()=>console.log(`ShareSpace API listening on port ${process.env.PORT||5000}`));}catch(err){console.error(`MongoDB connection failed: ${err.message}`);process.exit(1);}}
+if(require.main===module)start();module.exports={app,start};
